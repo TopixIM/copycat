@@ -75,7 +75,9 @@
             add-watch! *store :changes $ fn (store prev) (render-app!)
             add-watch! *states :changes $ fn (states prev) (render-app!)
             on-page-touch $ fn ()
-              when (nil? @*store) (connect!)
+              when
+                .none? $ nil->option @*store
+                connect!
               , &unit
             println "|App started!"
           :examples $ []
@@ -100,7 +102,9 @@
         'reload! $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn reload! ()
             if
-              or (non-nil? client-errors) (non-nil? server-errors)
+              or
+                .some? $ nil->option client-errors
+                .some? $ nil->option server-errors
               hud! |error $ str client-errors &newline server-errors
               do (hud! |inactive nil) (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
                 add-watch! *store :changes $ fn (store prev) (render-app!)
@@ -159,13 +163,17 @@
                     cursor $ []
                     query $ match (get states :data)
                       (:some data)
-                        if (nil? data) | $ match
-                          get
-                            decode-map-as data $ Map Tag Dynamic
-                            , :query
-                          (:some query-value)
-                            decode-map-as (or query-value |) 'String
-                          (:none) |
+                        if
+                          .none? $ nil->option data
+                          , | $ match
+                            get
+                              decode-map-as data $ Map Tag Dynamic
+                              , :query
+                            (:some query-value)
+                              decode-map-as
+                                if (&= query-value false) | $ .unwrap-or (nil->option query-value) |
+                                , 'String
+                            (:none) |
                       (:none) |
                     view $ :view store
                     logged-in? $ match view
@@ -200,7 +208,8 @@
                       schema/messages-to-wire $ :messages $ :session store
                       {}
                       fn (info d!)
-                        d! $ :: :session/remove-message info
+                        d! $ :: :session/remove-message $ schema/decode-nullable-field info :id
+                          fn (value) (decode-map-as value 'String)
                     if dev?
                       Some $ comp-reel (:reel-length store) ({})
                       , None
@@ -267,7 +276,8 @@
                   decode-map-as field-value $ List app.schema/StateKey
                 state $ match (get states :data)
                   (:some raw-state)
-                    if (nil? raw-state)
+                    if
+                      .none? $ nil->option raw-state
                       match snippet
                         (:some item)
                           app.schema/SnippetDraft :title (:title item) :content $ :content item
@@ -345,7 +355,9 @@
                   decode-map-as field-value $ List app.schema/StateKey
                 hint? $ match (get states :data)
                   (:some raw-state)
-                    if (nil? raw-state) false $ :hint? $ decode-map-as raw-state 'app.comp.list/CardState
+                    if
+                      .none? $ nil->option raw-state
+                      , false $ :hint? $ decode-map-as raw-state 'app.comp.list/CardState
                   (:none) false
                 remove-plugin $ use-confirm (>> states :remove)
                   {} $ :text "|Sure to remove?"
@@ -499,7 +511,9 @@
                   decode-map-as field-value $ List app.schema/StateKey
                 state $ match (get states :data)
                   (:some raw-state)
-                    if (nil? raw-state) initial-state $ decode-map-as raw-state 'app.comp.login/LoginState
+                    if
+                      .none? $ nil->option raw-state
+                      , initial-state $ decode-map-as raw-state 'app.comp.login/LoginState
                   (:none) initial-state
               div
                 {} $ :style $ style/merge-styles ui/flex ui/center
@@ -866,22 +880,24 @@
           :schema $ quote $ Fn Input (-> ClientRoute) (:generics Input)
         'decode-client-store $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-client-store (raw)
-            if (nil? raw) None $ let
-                store $ decode-map-as raw $ Map Tag Dynamic
-                session $ decode-nullable-field store :session $ fn (raw-session)
-                  .unwrap $ get
-                    decode-sessions $ {} $ 0 raw-session
-                    , 0
-                length $ decode-nullable-field store :reel-length $ fn (field-value) (decode-map-as field-value 'Number)
-                view $ if
-                  decode-nullable-field store :logged-in? $ fn (field-value) (decode-map-as field-value 'Bool)
-                  ClientView :authenticated (decode-nullable-field store :user decode-user-view) (decode-nullable-field store :router decode-client-route)
-                    decode-nullable-field store :snippets $ fn (field-value)
-                      decode-map-as field-value $ Map String app.schema/Snippet
-                    decode-nullable-field store :count $ fn (field-value) (decode-map-as field-value 'Number)
-                    decode-nullable-field store :color $ fn (field-value) (decode-map-as field-value 'String)
-                  ClientView :guest
-              Some $ &%{} ClientStore :session session :reel-length length :view view
+            if
+              .none? $ nil->option raw
+              , None $ let
+                  store $ decode-map-as raw $ Map Tag Dynamic
+                  session $ decode-nullable-field store :session $ fn (raw-session)
+                    .unwrap $ get
+                      decode-sessions $ {} $ 0 raw-session
+                      , 0
+                  length $ decode-nullable-field store :reel-length $ fn (field-value) (decode-map-as field-value 'Number)
+                  view $ if
+                    decode-nullable-field store :logged-in? $ fn (field-value) (decode-map-as field-value 'Bool)
+                    ClientView :authenticated (decode-nullable-field store :user decode-user-view) (decode-nullable-field store :router decode-client-route)
+                      decode-nullable-field store :snippets $ fn (field-value)
+                        decode-map-as field-value $ Map String app.schema/Snippet
+                      decode-nullable-field store :count $ fn (field-value) (decode-map-as field-value 'Number)
+                      decode-nullable-field store :color $ fn (field-value) (decode-map-as field-value 'String)
+                    ClientView :guest
+                Some $ &%{} ClientStore :session session :reel-length length :view view
           :examples $ []
           :schema $ quote $ Fn Input
             -> $ Option ClientStore
@@ -959,21 +975,27 @@
               _ $ ServerOp :unknown raw
           :examples $ []
           :schema $ quote $ Fn Input (-> ServerOp) (:generics Input)
-          :tests $ [] $ %{} 'TestEntry (:name |typed-op-wire-roundtrip)
-            :code $ quote $ let
-                snippet $ app.schema/Snippet :id |a :title |t :content |c :edited-at 1 :copied-times 2
-                snippet-decoded $ app.schema/decode-server-op $ parse-cirru-edn
-                  format-cirru-edn $ app.schema/op-to-wire $ app.schema/Op :snippet/update snippet
-                draft $ app.schema/SnippetDraft :title |t :content |c
-                draft-decoded $ app.schema/decode-server-op $ parse-cirru-edn
-                  format-cirru-edn $ app.schema/op-to-wire $ app.schema/Op :snippet/create draft
-                route $ app.schema/RouteRequest :name :edit :data (Some |a) :router None :title None
-                route-decoded $ app.schema/decode-server-op $ parse-cirru-edn
-                  format-cirru-edn $ app.schema/op-to-wire $ app.schema/Op :router/change route
-              assert= (app.schema/ServerOp :snippet/update snippet) snippet-decoded
-              assert= (app.schema/ServerOp :snippet/create draft) draft-decoded
-              assert= (app.schema/ServerOp :router/change route) route-decoded
-            :tags $ #{} :unit
+          :tests $ []
+            %{} 'TestEntry (:name |typed-op-wire-roundtrip)
+              :code $ quote $ let
+                  snippet $ app.schema/Snippet :id |a :title |t :content |c :edited-at 1 :copied-times 2
+                  snippet-decoded $ app.schema/decode-server-op $ parse-cirru-edn
+                    format-cirru-edn $ app.schema/op-to-wire $ app.schema/Op :snippet/update snippet
+                  draft $ app.schema/SnippetDraft :title |t :content |c
+                  draft-decoded $ app.schema/decode-server-op $ parse-cirru-edn
+                    format-cirru-edn $ app.schema/op-to-wire $ app.schema/Op :snippet/create draft
+                  route $ app.schema/RouteRequest :name :edit :data (Some |a) :router None :title None
+                  route-decoded $ app.schema/decode-server-op $ parse-cirru-edn
+                    format-cirru-edn $ app.schema/op-to-wire $ app.schema/Op :router/change route
+                assert= (app.schema/ServerOp :snippet/update snippet) snippet-decoded
+                assert= (app.schema/ServerOp :snippet/create draft) draft-decoded
+                assert= (app.schema/ServerOp :router/change route) route-decoded
+              :tags $ #{} :unit
+            %{} 'TestEntry (:name |message-removal-wire-roundtrip)
+              :code $ quote $ assert= (app.schema/ServerOp :session/remove-message |sample-id)
+                app.schema/decode-server-op $ parse-cirru-edn $ format-cirru-edn
+                  app.schema/op-to-wire $ app.schema/Op :session/remove-message |sample-id
+              :tags $ #{} :unit
         'decode-sessions $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-sessions (raw)
             filter-map-kv
@@ -1030,7 +1052,7 @@
           :code $ quote $ def notification
             {} (:id nil) (:kind nil) (:text nil)
           :examples $ []
-          :schema $ quote Dynamic
+          :schema $ quote $ Map Tag Dynamic
         'op-to-wire $ %{} 'CodeEntry
           :doc "|Wire adapter for remote operations: converts typed remote payloads to the legacy anonymous-enum map shape so the server keeps decoding the same text protocol."
           :code $ quote $ defn op-to-wire (op)
@@ -1047,6 +1069,8 @@
                 :: :snippet/create $ &struct:to-map draft
               (:snippet/update snippet)
                 :: :snippet/update $ &struct:to-map snippet
+              (:session/remove-message id)
+                :: :session/remove-message $ {} $ :id id
               _ op
           :examples $ []
           :schema $ quote $ Fn Op (-> AnyEnum) (:open :reflect)
@@ -1077,14 +1101,14 @@
               :data $ {}
               :router nil
           :examples $ []
-          :schema $ quote Dynamic
+          :schema $ quote $ Map Tag Dynamic
         'session $ %{} 'CodeEntry (:doc |)
           :code $ quote $ def session
             {} (:user-id nil) (:id nil) (:nickname nil)
               :router $ {} (:name :home) (:data nil) (:router nil)
               :messages $ {}
           :examples $ []
-          :schema $ quote Dynamic
+          :schema $ quote $ Map Tag Dynamic
         'session-to-wire $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn session-to-wire (session)
             let
@@ -1108,7 +1132,7 @@
           :code $ quote $ def snippet
             {} (:id nil) (:title |) (:content |) (:edited-at nil) (:copied-times 0)
           :examples $ []
-          :schema $ quote Dynamic
+          :schema $ quote $ Map Tag Dynamic
         'snippet-to-wire $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn snippet-to-wire (snippet)
             {}
@@ -1136,7 +1160,7 @@
           :code $ quote $ def user
             {} (:name nil) (:id nil) (:nickname nil) (:avatar nil) (:password nil)
           :examples $ []
-          :schema $ quote Dynamic
+          :schema $ quote $ Map Tag Dynamic
         'user-to-wire $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn user-to-wire (user)
             let
@@ -1162,7 +1186,10 @@
             foldl fields raw $ fn (result field)
               match (get result field)
                 (:some value)
-                  if (nil? value) (dissoc result field) result
+                  if
+                    .none? $ nil->option value
+                    dissoc result field
+                    , result
                 (:none) result
           :examples $ []
           :schema $ quote $ Fn (Map K V) (List K)
