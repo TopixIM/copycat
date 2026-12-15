@@ -39,6 +39,7 @@
                 closed $ fn (event)
                   hint-fn $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
                   reset! *store $ edn-diff/TwigVal :nil
+                  render-app!
                   println "|Lost connection!"
                   , &unit
               ws-edn.client/ws-connect-typed! (str |ws:// host |: port)
@@ -59,12 +60,8 @@
               (:states cursor s)
                 do
                   reset! *states $ update-state-map-path @*states cursor s
-                  , &unit
+                  render-app!
               (:effect/connect) (connect!)
-              (:user/sign-up credentials)
-                ws-send! $ :: :user/sign-up $ [] (:username credentials) (:password credentials)
-              (:user/log-in credentials)
-                ws-send! $ :: :user/log-in $ [] (:username credentials) (:password credentials)
               _ $ ws-send! $ app.schema/op-to-wire op
           :examples $ []
           :schema $ quote $ Fn schema/Op (-> Unit) (:features :io :js-ffi :state)
@@ -74,8 +71,6 @@
             if config/dev? $ calcit.js/load-console-formatter!
             render-app!
             connect!
-            add-watch! *store :changes $ fn (store prev) (render-app!)
-            add-watch! *states :changes $ fn (states prev) (render-app!)
             on-page-touch $ fn ()
               match @*store
                 (:nil) (connect!)
@@ -98,7 +93,8 @@
                 do
                   when config/dev? $ println |Changes changes
                   match (edn-diff/try-patch-twig-val @*store changes)
-                    (:ok next-store) (reset! *store next-store)
+                    (:ok next-store)
+                      do (reset! *store next-store) (render-app!)
                     (:err err)
                       shared/console-error! $ str "|Patch failed: " $ edn-diff/twig-patch-error-message err
                   , &unit
@@ -111,10 +107,7 @@
                 .some? $ nil->option client-errors
                 .some? $ nil->option server-errors
               show-hud! |error $ str client-errors &newline server-errors
-              do (show-hud! |inactive nil) (remove-watch! *store :changes) (remove-watch! *states :changes) (clear-cache!) (render-app!)
-                add-watch! *store :changes $ fn (store prev) (render-app!)
-                add-watch! *states :changes $ fn (states prev) (render-app!)
-                println "|Code updated."
+              do (show-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -907,6 +900,19 @@
             :avatar $ Option String
           :examples $ []
           :schema $ quote StructDef
+        'WireOp $ %{} 'CodeEntry (:doc |)
+          :code $ quote $ defenum WireOp
+            :session/remove-message $ Map Tag String
+            :user/log-in $ List String
+            :user/sign-up $ List String
+            :user/log-out Nil
+            :router/change $ Map Tag app.schema/OpWireField
+            :snippet/create $ Map Tag String
+            :snippet/update $ Map Tag app.schema/SnippetWireValue
+            :snippet/remove String
+            :snippet/count-usage String
+          :examples $ []
+          :schema $ quote EnumDef
         'decode-client-route $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn decode-client-route (raw)
             let
@@ -1444,20 +1450,29 @@
                     base $ assert-type
                       {} $ :name $ :name route
                       Map Tag OpWireField
-                  :: :router/change $ match (:data route)
+                  WireOp :router/change $ match (:data route)
                     (:some value) (assoc base :data value)
                     (:none) base
               (:snippet/create draft)
-                :: :snippet/create $ {}
+                WireOp :snippet/create $ {}
                   :title $ :title draft
                   :content $ :content draft
               (:snippet/update snippet)
-                :: :snippet/update $ snippet-to-wire snippet
+                WireOp :snippet/update $ snippet-to-wire snippet
               (:session/remove-message id)
-                :: :session/remove-message $ {} $ :id id
-              _ op
+                WireOp :session/remove-message $ {} $ :id id
+              (:user/sign-up credentials)
+                WireOp :user/sign-up $ [] (:username credentials) (:password credentials)
+              (:user/log-in credentials)
+                WireOp :user/log-in $ [] (:username credentials) (:password credentials)
+              (:user/log-out _) (WireOp :user/log-out nil)
+              (:snippet/remove id) (WireOp :snippet/remove id)
+              (:snippet/count-usage id) (WireOp :snippet/count-usage id)
+              (:states _cursor _state) (raise "|Local :states op cannot be sent over wire")
+              (:effect/connect)
+                raise "|Local :effect/connect op cannot be sent over wire"
           :examples $ []
-          :schema $ quote $ Fn Op (-> AnyEnum) (:open :reflect)
+          :schema $ quote $ Fn Op (-> WireOp)
         'parse-server-op $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn parse-server-op (raw)
             let
@@ -1465,6 +1480,8 @@
                 normalized $ cond
                     starts-with? trimmed "|%:: 'ServerOp "
                     str "|[] " $ .slice trimmed 14
+                  (starts-with? trimmed "|%:: 'WireOp ")
+                    str "|[] " $ .slice trimmed 12
                   (starts-with? trimmed "|%:: 'Op ")
                     str "|[] " $ .slice trimmed 8
                   (starts-with? trimmed "|:: ")
