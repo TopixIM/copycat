@@ -1606,7 +1606,7 @@
           :code $ quote $ defn get-backup-path! ()
             let
                 now $ extract-time $ get-time!
-              join-path calcit-dirname |backups
+              join-path $ [] calcit-dirname |backups
                 match (get now :month)
                   (:some date-part) (str date-part)
                   (:none) |
@@ -1760,10 +1760,9 @@
           :schema $ quote $ Map Tag respo-ui.schema/StyleValue
         'merge-styles $ %{} 'CodeEntry
           :doc "|Combines heterogeneous Respo style maps at the rendering boundary."
-          :code $ quote $ defn merge-styles (x0 & xs) (reduce xs x0 &merge)
+          :code $ quote $ defn merge-styles (x0 x1) (&merge x0 x1)
           :examples $ []
-          :schema $ quote $ Fn (Map Tag V)
-            & $ Map Tag V
+          :schema $ quote $ Fn (Map Tag V) (Map Tag V)
             -> $ Map Tag V
             :generics V
         'textarea $ %{} 'CodeEntry (:doc |)
