@@ -104,10 +104,10 @@
           :code $ quote $ defn reload! ()
             if
               or
-                .some? $ nil->option client-errors
-                .some? $ nil->option server-errors
+                .some? $ js-nullish->option client-errors
+                .some? $ js-nullish->option server-errors
               show-hud! |error $ str client-errors &newline server-errors
-              do (show-hud! |inactive nil) (clear-cache!) (render-app!) (println "|Code updated.")
+              do (show-hud! |inactive |) (clear-cache!) (render-app!) (println "|Code updated.")
             , &unit
           :examples $ []
           :schema $ quote $ Fn (-> Unit) (:features :io :js-ffi :state)
@@ -177,17 +177,18 @@
                     cursor $ []
                     query $ match (get states :data)
                       (:some data)
-                        if
-                          .none? $ nil->option data
-                          , | $ match
-                            get
-                              decode-map-as data $ Map Tag schema/StateData
-                              , :query
-                            (:some query-value)
-                              match query-value
-                                (String s) s
-                                _ |
-                            (:none) |
+                        match data
+                          (Map m)
+                            match
+                              get
+                                decode-map-as m $ Map Tag schema/StateData
+                                , :query
+                              (:some query-value)
+                                match query-value
+                                  (String s) s
+                                  _ |
+                              (:none) |
+                          _ |
                       (:none) |
                     view $ :view store
                     logged-in? $ match view
@@ -213,8 +214,9 @@
                           (:unknown router)
                             comp-unknown $ format-cirru-edn router
                     match view
-                      (:guest) nil
-                      (:authenticated _user _route _snippets _count color) (comp-status-color color)
+                      (:guest) None
+                      (:authenticated _user _route _snippets _count color)
+                        Some $ comp-status-color color
                     if dev?
                       Some $ comp-inspect |Store store $ {} (:bottom 0) (:left 0) (:max-width |100%)
                       , None
@@ -225,7 +227,7 @@
                         hint-fn $ Fn (Map Tag respo-message.schema/MessageField)
                           Fn schema/Op $ -> Unit
                           -> Unit
-                        d! $ :: :session/remove-message $ match (get info :id)
+                        d! $ app.schema/Op :session/remove-message $ match (get info :id)
                           (:some value) (decode-map-as value 'String)
                           (:none) (raise "|Missing message id")
                     if dev?
@@ -253,7 +255,7 @@
                     hint-fn $ Fn respo.schema/RespoEvent
                       Fn schema/Op $ -> Unit
                       -> Unit
-                    d! $ :: :effect/connect
+                    d! $ app.schema/Op :effect/connect
                 <> "|No connection..." $ {} (:font-family ui/font-fancy) (:font-size 24)
           :examples $ []
           :schema $ quote $ Fn (-> respo.schema/Component)
@@ -303,13 +305,13 @@
                   (:none) ([])
                 state $ match (get states :data)
                   (:some raw-state)
-                    if
-                      .none? $ nil->option raw-state
-                      match snippet
+                    match raw-state
+                      (Map m)
+                        decode-map-as m $ quote app.schema/SnippetDraft
+                      _ $ match snippet
                         (:some item)
                           app.schema/SnippetDraft :title (:title item) :content $ :content item
                         (:none) (app.schema/SnippetDraft :title | :content |)
-                      decode-map-as raw-state 'app.schema/SnippetDraft
                   (:none)
                     match snippet
                       (:some item)
@@ -328,7 +330,7 @@
                         hint-fn $ Fn respo.schema/RespoEvent
                           Fn app.schema/Op $ -> Unit
                           -> Unit
-                        d! $ :: :states cursor $ {}
+                        d! $ app.schema/Op :states cursor $ {}
                           :title $ respo.core/event-value e
                           :content $ :content state
                   space-y 16
@@ -340,7 +342,7 @@
                       hint-fn $ Fn respo.schema/RespoEvent
                         Fn app.schema/Op $ -> Unit
                         -> Unit
-                      d! $ :: :states cursor $ {}
+                      d! $ app.schema/Op :states cursor $ {}
                         :title $ :title state
                         :content $ respo.core/event-value e
                 space-y 16
@@ -359,7 +361,7 @@
                           d! $ app.schema/Op :snippet/update $ app.schema/Snippet :id (:id item) :title (:title state) :content (:content state) :edited-at (:edited-at item) :copied-times (:copied-times item)
                         (:none)
                           d! $ app.schema/Op :snippet/create $ app.schema/SnippetDraft :title (:title state) :content (:content state)
-                      d! $ :: :states cursor nil
+                      d! $ app.schema/Op :states cursor $ {}
                       d! $ app.schema/Op :router/change $ app.schema/RouteRequest :name :home :data None :router None :title None
                   span $ {}
           :examples $ []
@@ -387,12 +389,14 @@
                   (:none) ([])
                 hint? $ match (get states :data)
                   (:some raw-state)
-                    if
-                      .none? $ nil->option raw-state
-                      , false $ :hint? $ decode-map-as raw-state 'app.comp.list/CardState
+                    match raw-state
+                      (Map m)
+                        :hint? $ decode-map-as m $ quote app.comp.list/CardState
+                      _ false
                   (:none) false
-                remove-plugin $ use-confirm (>> states :remove)
+                remove-plugin $ use-confirm-with (>> states :remove)
                   {} $ :text "|Sure to remove?"
+                  fn (cursor state) (app.schema/Op :states cursor state)
               div
                 {} $ :style style-card
                 div
@@ -428,7 +432,7 @@
                           -> Unit
                           :features :io :state
                         .show remove-plugin d! $ fn ()
-                          d! $ :: :snippet/remove $ :id snippet
+                          d! $ app.schema/Op :snippet/remove $ :id snippet
                           , &unit
                         , &unit
                     comp-i :delete 14 $ hsl 0 80 70
@@ -441,11 +445,11 @@
                       -> Unit
                       :features :io :state
                     copy-text! $ :content snippet
-                    d! $ :: :snippet/count-usage $ :id snippet
-                    d! $ :: :states cursor $ {} (:hint? true)
+                    d! $ app.schema/Op :snippet/count-usage $ :id snippet
+                    d! $ app.schema/Op :states cursor $ {} (:hint? true)
                     js-ffi.browser/set-timeout!
                       fn ()
-                        d! $ :: :states cursor $ {} (:hint? false)
+                        d! $ app.schema/Op :states cursor $ {} (:hint? false)
                         , &unit
                       , 2000
                     , &unit
@@ -539,8 +543,8 @@
             respo.comp.inspect :refer $ comp-inspect
             feather.core :refer $ comp-icon comp-i
             |copy-to-clipboard :default copy
-            respo-alerts.core :refer $ use-confirm
             app.js-ffi.text :refer $ lower-case
+            respo-alerts.core :refer $ use-confirm-with
     'app.comp.login $ %{} 'FileEntry
       :defs $ {}
         'LoginState $ %{} 'CodeEntry (:doc |)
@@ -556,9 +560,10 @@
                   (:none) ([])
                 state $ match (get states :data)
                   (:some raw-state)
-                    if
-                      .none? $ nil->option raw-state
-                      , initial-state $ decode-map-as raw-state 'app.comp.login/LoginState
+                    match raw-state
+                      (Map m)
+                        decode-map-as m $ quote app.comp.login/LoginState
+                      _ initial-state
                   (:none) initial-state
               div
                 {} $ :style $ style/merge-styles ui/flex ui/center
@@ -573,7 +578,7 @@
                           hint-fn $ Fn respo.schema/RespoEvent
                             Fn schema/Op $ -> Unit
                             -> Unit
-                          d! $ :: :states cursor $ {}
+                          d! $ app.schema/Op :states cursor $ {}
                             :username $ respo.core/event-value e
                             :password $ :password state
                     space-y 8
@@ -585,7 +590,7 @@
                           hint-fn $ Fn respo.schema/RespoEvent
                             Fn schema/Op $ -> Unit
                             -> Unit
-                          d! $ :: :states cursor $ {}
+                          d! $ app.schema/Op :states cursor $ {}
                             :username $ :username state
                             :password $ respo.core/event-value e
                   space-y 8
@@ -669,7 +674,7 @@
                     hint-fn $ Fn respo.schema/RespoEvent
                       Fn app.schema/Op $ -> Unit
                       -> Unit
-                    d! $ :: :states parent-cursor $ {}
+                    d! $ app.schema/Op :states parent-cursor $ {}
                       :query $ respo.core/event-value e
               div
                 {}
@@ -746,7 +751,7 @@
                         Fn schema/Op (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :state
-                      dispatch! $ :: :user/log-out nil
+                      dispatch! $ schema/Op :user/log-out
                       js-ffi.browser/storage-remove! $ :storage-key config/site
                   <> "|Log out"
           :examples $ []
@@ -829,7 +834,7 @@
             :session/remove-message String
             :user/log-in app.schema/Credentials
             :user/sign-up app.schema/Credentials
-            :user/log-out Nil
+            :user/log-out
             :router/change app.schema/RouteRequest
             :snippet/create app.schema/SnippetDraft
             :snippet/update app.schema/Snippet
@@ -844,7 +849,7 @@
         'RouteRequest $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct RouteRequest (:name Tag)
             :data $ Option String
-            :router $ Option Nil
+            :router $ Option Unit
             :title $ Option String
           :examples $ []
           :schema $ quote StructDef
@@ -854,7 +859,7 @@
           :examples $ []
           :schema $ quote EnumDef
         'ServerOp $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defenum ServerOp (:session/connect) (:session/disconnect) (:session/remove-message String) (:user/log-in app.schema/Credentials) (:user/sign-up app.schema/Credentials) (:user/log-out Nil) (:router/change app.schema/RouteRequest) (:snippet/create app.schema/SnippetDraft) (:snippet/update app.schema/Snippet) (:snippet/remove String) (:snippet/count-usage String) (:reel/reset) (:reel/merge) (:effect/persist) (:unknown EdnValue)
+          :code $ quote $ defenum ServerOp (:session/connect) (:session/disconnect) (:session/remove-message String) (:user/log-in app.schema/Credentials) (:user/sign-up app.schema/Credentials) (:user/log-out) (:router/change app.schema/RouteRequest) (:snippet/create app.schema/SnippetDraft) (:snippet/update app.schema/Snippet) (:snippet/remove String) (:snippet/count-usage String) (:reel/reset) (:reel/merge) (:effect/persist) (:unknown EdnValue)
           :examples $ []
           :schema $ quote EnumDef
         'Session $ %{} 'CodeEntry (:doc |)
@@ -905,7 +910,7 @@
             :session/remove-message $ Map Tag String
             :user/log-in $ List String
             :user/sign-up $ List String
-            :user/log-out Nil
+            :user/log-out
             :router/change $ Map Tag app.schema/OpWireField
             :snippet/create $ Map Tag String
             :snippet/update $ Map Tag app.schema/SnippetWireValue
@@ -1130,7 +1135,7 @@
                             .unwrap $ .get items 1
                           |user/sign-up $ ServerOp :user/sign-up $ decode-credentials
                             .unwrap $ .get items 1
-                          |user/log-out $ ServerOp :user/log-out nil
+                          |user/log-out $ ServerOp :user/log-out
                           |router/change $ ServerOp :router/change $ decode-route-request-edn
                             .unwrap $ .get items 1
                           |snippet/create $ ServerOp :snippet/create $ decode-snippet-draft-edn
@@ -1465,7 +1470,7 @@
                 WireOp :user/sign-up $ [] (:username credentials) (:password credentials)
               (:user/log-in credentials)
                 WireOp :user/log-in $ [] (:username credentials) (:password credentials)
-              (:user/log-out _) (WireOp :user/log-out nil)
+              (:user/log-out) (WireOp :user/log-out)
               (:snippet/remove id) (WireOp :snippet/remove id)
               (:snippet/count-usage id) (WireOp :snippet/count-usage id)
               (:states _cursor _state) (raise "|Local :states op cannot be sent over wire")
@@ -1521,21 +1526,6 @@
             edn-diff/TwigEntry :key (edn-diff/TwigKey :tag k) :val v
           :examples $ []
           :schema $ quote $ Fn String edn-diff/TwigVal (-> edn-diff/TwigEntry)
-        'without-nil-fields $ %{} 'CodeEntry
-          :doc "|Legacy wire/storage adapter only: remove named nil optional fields before typed decoding. Do not change persisted or transmitted Map representations."
-          :code $ quote $ defn without-nil-fields (raw fields)
-            foldl fields raw $ fn (result field)
-              match (get result field)
-                (:some value)
-                  if
-                    .none? $ nil->option value
-                    dissoc result field
-                    , result
-                (:none) result
-          :examples $ []
-          :schema $ quote $ Fn (Map K V) (List K)
-            -> $ Map K V
-            :generics K V
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.schema
           :require $ recollect.edn-diff :as edn-diff
@@ -1568,9 +1558,7 @@
           :schema $ quote $ Ref (cumulo-reel.core/ReelState schema/Database)
         '*reel $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defref *reel
-            %{} cumulo-reel.core/ReelState (:base @*initial-db) (:db @*initial-db)
-              :records $ []
-              :merged? false
+            cumulo-reel.core/ReelState :base @*initial-db :db @*initial-db :records ([]) :merged? false
           :examples $ []
           :schema $ quote $ Ref (cumulo-reel.core/ReelState schema/Database)
         'dispatch! $ %{} 'CodeEntry (:doc |)
@@ -1621,10 +1609,10 @@
               join-path calcit-dirname |backups
                 match (get now :month)
                   (:some date-part) (str date-part)
-                  (:none) (str nil)
+                  (:none) |
                 match (get now :day)
                   (:some date-part) (str date-part |-snapshot.cirru)
-                  (:none) (str nil |-snapshot.cirru)
+                  (:none) |-snapshot.cirru
           :examples $ []
           :schema $ quote $ Fn (-> String)
         'main! $ %{} 'CodeEntry (:doc |)
@@ -1872,7 +1860,7 @@
               (:session/remove-message op-data) (session/remove-message db op-data sid op-id op-time)
               (:user/log-in op-data) (user/log-in db op-data sid op-id op-time)
               (:user/sign-up op-data) (user/sign-up db op-data sid op-id op-time)
-              (:user/log-out op-data) (user/log-out db op-data sid op-id op-time)
+              (:user/log-out) (user/log-out db sid op-id op-time)
               (:router/change op-data) (router/change db op-data sid op-id op-time)
               (:snippet/create op-data) (snippet/create-one db op-data sid op-id op-time)
               (:snippet/update op-data) (snippet/update-one db op-data sid op-id op-time)
@@ -2049,7 +2037,7 @@
           :examples $ []
           :schema $ quote $ Fn app.schema/Database app.schema/Credentials Number String Number (-> app.schema/Database) (:features :js-ffi)
         'log-out $ %{} 'CodeEntry (:doc |)
-          :code $ quote $ defn log-out (db op-data sid op-id op-time)
+          :code $ quote $ defn log-out (db sid op-id op-time)
             match
               get (:sessions db) sid
               (:none) db
@@ -2057,7 +2045,7 @@
                 struct-with db $ :sessions $ assoc (:sessions db) sid
                   struct-with session $ :user-id None
           :examples $ []
-          :schema $ quote $ Fn app.schema/Database Nil Number String Number (-> app.schema/Database)
+          :schema $ quote $ Fn app.schema/Database Number String Number (-> app.schema/Database)
         'notify $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn notify (session id text)
             struct-with session $ :messages $ assoc (:messages session) id (app.schema/Message :id id :text text)
