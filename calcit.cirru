@@ -1526,21 +1526,6 @@
             edn-diff/TwigEntry :key (edn-diff/TwigKey :tag k) :val v
           :examples $ []
           :schema $ quote $ Fn String edn-diff/TwigVal (-> edn-diff/TwigEntry)
-        'without-nil-fields $ %{} 'CodeEntry
-          :doc "|Legacy wire/storage adapter only: remove named nil optional fields before typed decoding. Do not change persisted or transmitted Map representations."
-          :code $ quote $ defn without-nil-fields (raw fields)
-            foldl fields raw $ fn (result field)
-              match (get result field)
-                (:some value)
-                  if
-                    .none? $ nil->option value
-                    dissoc result field
-                    , result
-                (:none) result
-          :examples $ []
-          :schema $ quote $ Fn (Map K V) (List K)
-            -> $ Map K V
-            :generics K V
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.schema
           :require $ recollect.edn-diff :as edn-diff
