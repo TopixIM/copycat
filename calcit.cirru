@@ -33,11 +33,11 @@
                 port $ .unwrap-or (shared/search-params-get query |port)
                   str $ :port config/site
                 opened $ fn (event)
-                  hint-fn $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                  fn-type $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
                   simulate-login!
                   , &unit
                 closed $ fn (event)
-                  hint-fn $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
+                  fn-type $ Fn js-ffi.browser/EventHost (-> Unit) (:features :io :js-ffi :state)
                   reset! *store $ edn-diff/TwigVal :nil
                   render-app!
                   println "|Lost connection!"
@@ -224,7 +224,7 @@
                       schema/messages-to-wire $ :messages $ :session store
                       {}
                       fn (info d!)
-                        hint-fn $ Fn (Map Tag respo-message.schema/MessageField)
+                        fn-type $ Fn (Map Tag respo-message.schema/MessageField)
                           Fn schema/Op $ -> Unit
                           -> Unit
                         d! $ app.schema/Op :session/remove-message $ match (get info :id)
@@ -252,7 +252,7 @@
                 {}
                   :style $ {} (:cursor :pointer) (:line-height |32px)
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn schema/Op $ -> Unit
                       -> Unit
                     d! $ app.schema/Op :effect/connect
@@ -327,7 +327,7 @@
                       :value $ :title state
                       :placeholder |Title
                       :on-input $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn app.schema/Op $ -> Unit
                           -> Unit
                         d! $ app.schema/Op :states cursor $ {}
@@ -339,7 +339,7 @@
                     :placeholder |Content
                     :value $ :content state
                     :on-input $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn app.schema/Op $ -> Unit
                         -> Unit
                       d! $ app.schema/Op :states cursor $ {}
@@ -353,7 +353,7 @@
                     :style $ merge style/button $ {}
                     :inner-text |Submit
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn app.schema/Op $ -> Unit
                         -> Unit
                       match snippet
@@ -416,7 +416,7 @@
                     span
                       {} (:style ui/center)
                         :on-click $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn app.schema/Op $ -> Unit
                             -> Unit
                           d! $ app.schema/Op :router/change $ app.schema/RouteRequest :name :edit :data
@@ -427,7 +427,7 @@
                     {}
                       :style $ {} $ :color :red
                       :on-click $ fn (e d!)
-                        hint-fn $ Fn respo.schema/RespoEvent
+                        fn-type $ Fn respo.schema/RespoEvent
                           Fn app.schema/Op (-> Unit) (:features :io :state)
                           -> Unit
                           :features :io :state
@@ -440,7 +440,7 @@
                   :inner-text $ :content snippet
                   :style style-code-area
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/Op (-> Unit) (:features :io :state)
                       -> Unit
                       :features :io :state
@@ -479,7 +479,6 @@
                       lower-case $ :title $ :value entry
                       lower-case query
                   .sort-by $ fn (entry)
-                    hint-fn $ Fn (MapEntry String app.schema/Snippet) (-> Number)
                     negate $ :copied-times $ :value entry
                   .map $ fn (entry)
                     [] (:key entry)
@@ -575,7 +574,7 @@
                         :value $ :username state
                         :style ui/input
                         :on-input $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn schema/Op $ -> Unit
                             -> Unit
                           d! $ app.schema/Op :states cursor $ {}
@@ -587,7 +586,7 @@
                         :value $ :password state
                         :style ui/input
                         :on-input $ fn (e d!)
-                          hint-fn $ Fn respo.schema/RespoEvent
+                          fn-type $ Fn respo.schema/RespoEvent
                             Fn schema/Op $ -> Unit
                             -> Unit
                           d! $ app.schema/Op :states cursor $ {}
@@ -612,7 +611,7 @@
         'on-submit $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defn on-submit (username password signup?)
             fn (e dispatch!)
-              hint-fn $ Fn respo.schema/RespoEvent
+              fn-type $ Fn respo.schema/RespoEvent
                 Fn schema/Op $ -> Unit
                 -> Unit
                 :features :js-ffi
@@ -649,7 +648,7 @@
               div
                 {}
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/Op $ -> Unit
                       -> Unit
                     d! $ app.schema/Op :router/change $ app.schema/RouteRequest :name :home :data None :router None :title None
@@ -660,7 +659,7 @@
                   {}
                     :style $ {} $ :cursor :pointer
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn app.schema/Op $ -> Unit
                         -> Unit
                       d! $ app.schema/Op :router/change $ app.schema/RouteRequest :name :create :data None :router None :title None
@@ -671,7 +670,7 @@
                   :value query
                   :placeholder |Filter...
                   :on-input $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/Op $ -> Unit
                       -> Unit
                     d! $ app.schema/Op :states parent-cursor $ {}
@@ -680,7 +679,7 @@
                 {}
                   :style $ {} $ :cursor |pointer
                   :on-click $ fn (e d!)
-                    hint-fn $ Fn respo.schema/RespoEvent
+                    fn-type $ Fn respo.schema/RespoEvent
                       Fn app.schema/Op $ -> Unit
                       -> Unit
                     d! $ app.schema/Op :router/change $ app.schema/RouteRequest :name :profile :data None :router None :title None
@@ -734,7 +733,7 @@
                   {}
                     :style $ merge ui/button
                     :on-click $ fn (e d!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/Op (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :state
@@ -747,7 +746,7 @@
                   {}
                     :style $ merge ui/button $ {} (:color :red) (:border-color :red)
                     :on-click $ fn (e dispatch!)
-                      hint-fn $ Fn respo.schema/RespoEvent
+                      fn-type $ Fn respo.schema/RespoEvent
                         Fn schema/Op (-> Unit) (:features :io :state)
                         -> Unit
                         :features :io :state
@@ -1047,7 +1046,7 @@
                 m $ edn-expect-map raw
               foldl (map-entries m) ({})
                 fn (acc entry)
-                  hint-fn $ Fn (Map Number String) (MapEntry EdnValue EdnValue)
+                  fn-type $ Fn (Map Number String) (MapEntry EdnValue EdnValue)
                     -> $ Map Number String
                   assoc acc
                     edn-expect-number $ :key entry
@@ -1070,7 +1069,7 @@
                 m $ edn-expect-map raw
               foldl (map-entries m) ({})
                 fn (acc entry)
-                  hint-fn $ Fn (Map String Message) (MapEntry EdnValue EdnValue)
+                  fn-type $ Fn (Map String Message) (MapEntry EdnValue EdnValue)
                     -> $ Map String Message
                   assoc acc
                     edn-expect-string $ :key entry
@@ -1190,7 +1189,7 @@
                 m $ edn-expect-map raw
               foldl (map-entries m) ({})
                 fn (acc entry)
-                  hint-fn $ Fn (Map Number Session) (MapEntry EdnValue EdnValue)
+                  fn-type $ Fn (Map Number Session) (MapEntry EdnValue EdnValue)
                     -> $ Map Number Session
                   assoc acc
                     edn-expect-number $ :key entry
@@ -1228,7 +1227,7 @@
                 m $ edn-expect-map raw
               foldl (map-entries m) ({})
                 fn (acc entry)
-                  hint-fn $ Fn (Map String Snippet) (MapEntry EdnValue EdnValue)
+                  fn-type $ Fn (Map String Snippet) (MapEntry EdnValue EdnValue)
                     -> $ Map String Snippet
                   assoc acc
                     edn-expect-string $ :key entry
@@ -1266,7 +1265,7 @@
                 m $ edn-expect-map raw
               foldl (map-entries m) ({})
                 fn (acc entry)
-                  hint-fn $ Fn (Map String User) (MapEntry EdnValue EdnValue)
+                  fn-type $ Fn (Map String User) (MapEntry EdnValue EdnValue)
                     -> $ Map String User
                   assoc acc
                     edn-expect-string $ :key entry
@@ -1343,14 +1342,14 @@
               twig-tag-entry |users $ edn-diff/TwigVal :map $ ->
                 map-entries $ :users db
                 .map $ fn (entry)
-                  hint-fn $ Fn (MapEntry String User) (-> edn-diff/TwigEntry)
+                  fn-type $ Fn (MapEntry String User) (-> edn-diff/TwigEntry)
                   edn-diff/TwigEntry :key
                     edn-diff/TwigKey :string $ :key entry
                     , :val $ encode-user-twig $ :value entry
               twig-tag-entry |sessions $ edn-diff/TwigVal :map $ ->
                 map-entries $ :sessions db
                 .map $ fn (entry)
-                  hint-fn $ Fn (MapEntry Number Session) (-> edn-diff/TwigEntry)
+                  fn-type $ Fn (MapEntry Number Session) (-> edn-diff/TwigEntry)
                   edn-diff/TwigEntry :key
                     edn-diff/TwigKey :number $ :key entry
                     , :val $ encode-session-twig $ :value entry
@@ -1361,7 +1360,7 @@
           :code $ quote $ defn encode-messages-twig (messages)
             edn-diff/TwigVal :map $ -> (map-entries messages)
               .map $ fn (entry)
-                hint-fn $ Fn (MapEntry String Message) (-> edn-diff/TwigEntry)
+                fn-type $ Fn (MapEntry String Message) (-> edn-diff/TwigEntry)
                 let
                     msg $ :value entry
                   edn-diff/TwigEntry :key
@@ -1408,7 +1407,7 @@
           :code $ quote $ defn encode-snippets-twig (snippets)
             edn-diff/TwigVal :map $ -> (map-entries snippets)
               .map $ fn (entry)
-                hint-fn $ Fn (MapEntry String Snippet) (-> edn-diff/TwigEntry)
+                fn-type $ Fn (MapEntry String Snippet) (-> edn-diff/TwigEntry)
                 edn-diff/TwigEntry :key
                   edn-diff/TwigKey :string $ :key entry
                   , :val $ encode-snippet-twig $ :value entry
@@ -1657,7 +1656,6 @@
           :code $ quote $ defn reload! () (println "|Code updated.")
             when (not config/dev?) (raise "|reloading only happens in dev mode")
             reset! *reel $ refresh-reel @*reel @*initial-db $ fn (db op sid id time)
-              hint-fn $ Fn schema/Database EdnValue EdnValue EdnValue EdnValue $ -> schema/Database
               let
                   typed-op $ match op
                     (:string raw) (schema/parse-server-op raw)
@@ -1796,7 +1794,7 @@
                         :profile $ edn-diff/TwigVal :map $ ->
                           map-entries $ twig-members (:sessions db) (:users db)
                           .map $ fn (entry)
-                            hint-fn $ Fn (MapEntry Number String) (-> edn-diff/TwigEntry)
+                            fn-type $ Fn (MapEntry Number String) (-> edn-diff/TwigEntry)
                             edn-diff/TwigEntry :key
                               edn-diff/TwigKey :number $ :key entry
                               , :val $ edn-diff/TwigVal :string $ :value entry
