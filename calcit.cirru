@@ -845,6 +845,7 @@
           :doc "|Fields of the legacy anonymous router-change wire map."
           :code $ quote $ defunion OpWireField Tag String
           :examples $ []
+          :schema $ quote UnionDef
         'RouteRequest $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defstruct RouteRequest (:name Tag)
             :data $ Option String
@@ -884,6 +885,7 @@
         'SnippetWireValue $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion SnippetWireValue String Number
           :examples $ []
+          :schema $ quote UnionDef
         'StateData $ %{} 'CodeEntry (:doc |)
           :code $ quote $ defunion StateData Bool String Number Tag (List app.schema/StateData) (Map app.schema/StateKey app.schema/StateData)
           :examples $ []
@@ -1722,7 +1724,7 @@
                     , &unit
             , &unit
           :examples $ []
-          :schema $ quote $ Fn (cumulo-reel.core/ReelState schema/Database) (-> Unit) (:features :js-ffi :state)
+          :schema $ quote $ Fn (cumulo-reel.core/ReelState schema/Database) (-> Unit) (:features :io :js-ffi :state)
       :ns $ %{} 'NsEntry (:doc |)
         :code $ quote $ ns app.server
           :require (app.schema :as schema)
@@ -1815,7 +1817,7 @@
                       schema/twig-tag-entry |count $ edn-diff/TwigVal :number $ count (:sessions db)
                       schema/twig-tag-entry |color $ edn-diff/TwigVal :string $ rand-hex-color!
           :examples $ []
-          :schema $ quote $ Fn schema/Database schema/Session Number (-> edn-diff/TwigVal)
+          :schema $ quote $ Fn schema/Database schema/Session Number (-> edn-diff/TwigVal) (:features :io)
         'twig-members $ %{} 'CodeEntry
           :doc "|Map session ids to concrete display names. Keep an empty name for guests or sessions whose user is absent; never expose an Option or list where the profile expects a name map."
           :code $ quote $ defn twig-members (sessions users)
