@@ -6,7 +6,7 @@ CopyCat
 
 Demo http://copycat.topix.im/
 
-Source viewer: https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/copycat
+Source viewer: <a href="https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/copycat" target="_blank" rel="noopener noreferrer">https://repo.calcit-lang.org/calcit-viewer/?repo=TopixIM/copycat</a>
 
 ### Workflow
 
