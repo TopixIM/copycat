@@ -56,7 +56,7 @@
                   reset! *states $ update-state-map-path @*states cursor s
                   render-app!
               (:effect/connect) (connect!)
-              _ $ ws-send! $ app.schema/op-to-wire op
+              _ $ ws-send! $ app.schema/op-to-wire-frame op
           :schema $ quote $ Fn schema/Op (-> Unit) (:features :io :js-ffi :state)
         'main! $ %{} 'CodeEntry
           :code $ quote $ defn main! ()
@@ -842,6 +842,12 @@
             :nickname $ Option String
             :avatar $ Option String
           :schema $ quote StructDef
+        'WireFrameItem $ %{} 'CodeEntry
+          :code $ quote $ defunion WireFrameItem Tag String (List String) (Map Tag app.schema/WireMapVal)
+          :schema $ quote UnionDef
+        'WireMapVal $ %{} 'CodeEntry
+          :code $ quote $ defunion WireMapVal Number Tag String
+          :schema $ quote UnionDef
         'WireOp $ %{} 'CodeEntry
           :code $ quote $ defenum WireOp
             :session/remove-message $ Map Tag String
@@ -1347,6 +1353,29 @@
             :code $ quote $ assert=
               {} $ |key $ {} (:id |id) (:text "|消息🐈")
               messages-to-wire $ {} $ |key (Message :id |id :text "|消息🐈")
+        'normalize-wire-op-text $ %{} 'CodeEntry
+          :code $ quote $ defn normalize-wire-op-text (raw)
+            let
+                trimmed $ trim raw
+              cond
+                  starts-with? trimmed "|%:: "
+                  let
+                      after $ trim $ .slice trimmed 4
+                      space-idx $ .unwrap-or (.find-index after "| ") -1
+                      newline-idx $ .unwrap-or (.find-index after &newline) -1
+                      split-idx $ cond
+                          and (> space-idx 0) (> newline-idx 0)
+                          if (< space-idx newline-idx) space-idx newline-idx
+                        (> space-idx 0) space-idx
+                        (> newline-idx 0) newline-idx
+                        true -1
+                    if (> split-idx 0)
+                      str "|[] " $ trim $ .slice after (&+ split-idx 1)
+                      , trimmed
+                (starts-with? trimmed "|:: ")
+                  str "|[] " $ .slice trimmed 3
+                true trimmed
+          :schema $ quote $ Fn String (-> String)
         'op-to-wire $ %{} 'CodeEntry
           :doc "|Wire adapter for remote operations: converts typed remote payloads to the legacy anonymous-enum map shape so the server keeps decoding the same text protocol."
           :code $ quote $ defn op-to-wire (op)
@@ -1378,25 +1407,87 @@
               (:effect/connect)
                 raise "|Local :effect/connect op cannot be sent over wire"
           :schema $ quote $ Fn Op (-> WireOp)
+        'op-to-wire-frame $ %{} 'CodeEntry
+          :code $ quote $ defn op-to-wire-frame (op)
+            let
+                empty-wire $ assert-type ([]) (List WireFrameItem)
+              match op
+                (:router/change route)
+                  let
+                      empty-map $ assert-type ({}) (Map Tag WireMapVal)
+                      base $ assoc empty-map :name $ :name route
+                      payload $ match (:data route)
+                        (:some value) (assoc base :data value)
+                        (:none) base
+                    -> empty-wire (conj :router/change) (conj payload)
+                (:snippet/create draft)
+                  let
+                      empty-map $ assert-type ({}) (Map Tag WireMapVal)
+                      payload $ -> empty-map
+                        assoc :title $ :title draft
+                        assoc :content $ :content draft
+                    -> empty-wire (conj :snippet/create) (conj payload)
+                (:snippet/update snippet)
+                  let
+                      empty-map $ assert-type ({}) (Map Tag WireMapVal)
+                      payload $ -> empty-map
+                        assoc :id $ :id snippet
+                        assoc :title $ :title snippet
+                        assoc :content $ :content snippet
+                        assoc :edited-at $ :edited-at snippet
+                        assoc :copied-times $ :copied-times snippet
+                    -> empty-wire (conj :snippet/update) (conj payload)
+                (:session/remove-message id)
+                  let
+                      empty-map $ assert-type ({}) (Map Tag WireMapVal)
+                    -> empty-wire (conj :session/remove-message)
+                      conj $ assoc empty-map :id id
+                (:user/sign-up credentials)
+                  -> empty-wire (conj :user/sign-up)
+                    conj $ [] (:username credentials) (:password credentials)
+                (:user/log-in credentials)
+                  -> empty-wire (conj :user/log-in)
+                    conj $ [] (:username credentials) (:password credentials)
+                (:user/log-out) (conj empty-wire :user/log-out)
+                (:snippet/remove id)
+                  -> empty-wire (conj :snippet/remove) (conj id)
+                (:snippet/count-usage id)
+                  -> empty-wire (conj :snippet/count-usage) (conj id)
+                (:states _cursor _state) (raise "|Local :states op cannot be sent over wire")
+                (:effect/connect)
+                  raise "|Local :effect/connect op cannot be sent over wire"
+          :schema $ quote $ Fn Op
+            -> $ List WireFrameItem
         'parse-server-op $ %{} 'CodeEntry
           :code $ quote $ defn parse-server-op (raw)
             let
-                trimmed $ trim raw
-                normalized $ cond
-                    starts-with? trimmed "|%:: 'ServerOp "
-                    str "|[] " $ .slice trimmed 14
-                  (starts-with? trimmed "|%:: 'WireOp ")
-                    str "|[] " $ .slice trimmed 12
-                  (starts-with? trimmed "|%:: 'Op ")
-                    str "|[] " $ .slice trimmed 8
-                  (starts-with? trimmed "|:: ")
-                    str "|[] " $ .slice trimmed 3
-                  true trimmed
+                normalized $ normalize-wire-op-text raw
               match (edn:parse normalized)
                 (:ok value) (decode-server-op value)
                 (:err detail)
                   raise $ str "|Failed to parse server op: " detail
           :schema $ quote $ Fn String (-> ServerOp)
+          :tests $ [] $ %{} 'TestEntry (:name |wire-frame-and-nominal-roundtrip)
+            :code $ quote $ let
+                creds $ app.schema/Credentials :username |alice :password |secret
+                login-op $ app.schema/Op :user/log-in creds
+                signup-op $ app.schema/Op :user/sign-up creds
+                logout-op $ app.schema/Op :user/log-out
+                dismiss-op $ app.schema/Op :session/remove-message |msg-1
+              assert= (app.schema/ServerOp :user/log-in creds)
+                app.schema/parse-server-op $ format-cirru-edn $ app.schema/op-to-wire-frame login-op
+              assert= (app.schema/ServerOp :user/log-in creds)
+                app.schema/parse-server-op $ format-cirru-edn $ app.schema/op-to-wire login-op
+              assert= (app.schema/ServerOp :user/sign-up creds)
+                app.schema/parse-server-op $ format-cirru-edn $ app.schema/op-to-wire-frame signup-op
+              assert= (app.schema/ServerOp :user/sign-up creds)
+                app.schema/parse-server-op $ format-cirru-edn $ app.schema/op-to-wire signup-op
+              assert= (app.schema/ServerOp :user/log-out)
+                app.schema/parse-server-op $ format-cirru-edn $ app.schema/op-to-wire-frame logout-op
+              assert= (app.schema/ServerOp :user/log-out)
+                app.schema/parse-server-op $ format-cirru-edn $ app.schema/op-to-wire logout-op
+              assert= (app.schema/ServerOp :session/remove-message |msg-1)
+                app.schema/parse-server-op $ format-cirru-edn $ app.schema/op-to-wire-frame dismiss-op
         'snippet-to-wire $ %{} 'CodeEntry
           :code $ quote $ defn snippet-to-wire (snippet)
             {}
