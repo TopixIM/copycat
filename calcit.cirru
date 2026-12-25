@@ -1355,26 +1355,9 @@
               messages-to-wire $ {} $ |key (Message :id |id :text "|消息🐈")
         'normalize-wire-op-text $ %{} 'CodeEntry
           :code $ quote $ defn normalize-wire-op-text (raw)
-            let
-                trimmed $ trim raw
-              cond
-                  starts-with? trimmed "|%:: "
-                  let
-                      after $ trim $ .slice trimmed 4
-                      space-idx $ .unwrap-or (.find-index after "| ") -1
-                      newline-idx $ .unwrap-or (.find-index after &newline) -1
-                      split-idx $ cond
-                          and (> space-idx 0) (> newline-idx 0)
-                          if (< space-idx newline-idx) space-idx newline-idx
-                        (> space-idx 0) space-idx
-                        (> newline-idx 0) newline-idx
-                        true -1
-                    if (> split-idx 0)
-                      str "|[] " $ trim $ .slice after (&+ split-idx 1)
-                      , trimmed
-                (starts-with? trimmed "|:: ")
-                  str "|[] " $ .slice trimmed 3
-                true trimmed
+            match (wss-wire/normalize-wire-op-text raw)
+              (:ok normalized) normalized
+              (:err _) (trim raw)
           :schema $ quote $ Fn String (-> String)
         'op-to-wire $ %{} 'CodeEntry
           :doc "|Wire adapter for remote operations: converts typed remote payloads to the legacy anonymous-enum map shape so the server keeps decoding the same text protocol."
@@ -1514,7 +1497,7 @@
             edn-diff/TwigEntry :key (edn-diff/TwigKey :tag k) :val v
           :schema $ quote $ Fn String edn-diff/TwigVal (-> edn-diff/TwigEntry)
       :ns $ %{} 'NsEntry $ :code
-        quote $ ns app.schema $ :require (recollect.edn-diff :as edn-diff)
+        quote $ ns app.schema $ :require (recollect.edn-diff :as edn-diff) (wss.wire :as wss-wire)
     'app.server $ %{} 'FileEntry
       :defs $ {}
         '*client-caches $ %{} 'CodeEntry
