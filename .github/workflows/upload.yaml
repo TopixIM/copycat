@@ -63,8 +63,28 @@ jobs:
           yarn compile-page
           yarn release-page
 
-      - name: Upload frontend to COS and verify public files
+      - name: Check COS credentials
+        id: cos-credentials
         if: github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          COS_BUCKET: ${{ secrets.COS_BUCKET }}
+          COS_SECRET_ID: ${{ secrets.COS_SECRET_ID }}
+          COS_SECRET_KEY: ${{ secrets.COS_SECRET_KEY }}
+        run: |
+          if [[ -n "$COS_BUCKET" && -n "$COS_SECRET_ID" && -n "$COS_SECRET_KEY" ]]; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            if [[ "$GITHUB_EVENT_NAME" == "pull_request" ]]; then
+              echo "::warning::COS preview skipped: configure COS_BUCKET, COS_SECRET_ID and COS_SECRET_KEY."
+            else
+              echo "::error::Production deployment requires COS_BUCKET, COS_SECRET_ID and COS_SECRET_KEY."
+              exit 1
+            fi
+          fi
+
+      - name: Upload frontend to COS and verify public files
+        if: steps.cos-credentials.outputs.available == 'true'
         uses: worktools/cos-upload-action@v1.3.0
         with:
           source-dir: dist
