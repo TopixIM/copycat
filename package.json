@@ -20,7 +20,7 @@
   "devDependencies": {
     "bottom-tip": "^0.1.5",
     "copy-to-clipboard": "^3.3.3",
-    "feather-icons": "^4.29.1",
+    "feather-icons": "^4.29.2",
     "vite": "8.2.4"
   }
 }

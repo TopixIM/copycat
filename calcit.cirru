@@ -8,6 +8,7 @@
       :type-slots $ {} $ :dispatch-op 'app.schema/Op
     :server $ {} (:init-fn 'app.server/main!) (:reload-fn 'app.server/reload!) (:target :native)
       :modules $ []
+      :type-slots $ {} $ :dispatch-op 'app.schema/Op
   :files $ {}
     'app.client $ %{} 'FileEntry
       :defs $ {}
@@ -159,22 +160,9 @@
                 div ({}) (comp-offline)
               (:some store)
                 let
-                    cursor $ []
-                    query $ match (get states :data)
-                      (:some data)
-                        match data
-                          (Map m)
-                            match
-                              get
-                                decode-map-as m $ Map Tag schema/StateData
-                                , :query
-                              (:some query-value)
-                                match query-value
-                                  (String s) s
-                                  _ |
-                              (:none) |
-                          _ |
-                      (:none) |
+                    states $ bind-states-value-op states $ fn (cursor next-state) (app.schema/Op :states cursor next-state)
+                    query-slot $ use-state (>> states :query) String |
+                    query $ .get query-slot
                     view $ :view store
                     logged-in? $ match view
                       (:guest) false
@@ -185,7 +173,7 @@
                   div
                     {} $ :style $ merge ui/global ui/fullscreen ui/column
                       {} $ :background-color "|hsl(0,0%,96%)"
-                    comp-navigation logged-in? count-members query cursor
+                    comp-navigation logged-in? count-members query-slot
                     match view
                       (:guest) (comp-login states)
                       (:authenticated user route snippets _count _color)
@@ -273,29 +261,18 @@
           app.config :as config
           app.comp.editor :refer $ comp-editor
           app.comp.list :refer $ comp-list
+          respo.hooks :refer $ bind-states-value-op use-state
     'app.comp.editor $ %{} 'FileEntry
       :defs $ {} $ 'comp-editor
         %{} 'CodeEntry
           :code $ quote $ defcomp comp-editor (states snippet)
             let
-                cursor $ match (get states :cursor)
-                  (:some v)
-                    decode-map-as v $ List app.schema/StateKey
-                  (:none) ([])
-                state $ match (get states :data)
-                  (:some raw-state)
-                    match raw-state
-                      (Map m)
-                        decode-map-as m $ quote app.schema/SnippetDraft
-                      _ $ match snippet
-                        (:some item)
-                          app.schema/SnippetDraft :title (:title item) :content $ :content item
-                        (:none) (app.schema/SnippetDraft :title | :content |)
-                  (:none)
-                    match snippet
-                      (:some item)
-                        app.schema/SnippetDraft :title (:title item) :content $ :content item
-                      (:none) (app.schema/SnippetDraft :title | :content |)
+                default-state $ match snippet
+                  (:some item)
+                    app.schema/SnippetDraft :title (:title item) :content $ :content item
+                  (:none) (app.schema/SnippetDraft :title | :content |)
+                state-slot $ use-state states app.schema/SnippetDraft default-state
+                state $ .get state-slot
               div
                 {} $ :style $ merge ui/flex ui/column
                   {} (:padding 16) (:overflow :auto)
@@ -307,11 +284,12 @@
                       :placeholder |Title
                       :on-input $ fn (e d!)
                         fn-type $ Fn respo.schema/RespoEvent
-                          Fn app.schema/Op $ -> Unit
+                          Fn app.schema/Op (-> Unit) (:features :io :state)
                           -> Unit
-                        d! $ app.schema/Op :states cursor $ {}
-                          :title $ respo.core/event-value e
-                          :content $ :content state
+                          :features :io :state
+                        .set! state-slot
+                          app.schema/SnippetDraft :title (respo.core/event-value e) :content $ :content state
+                          , d!
                   space-y 16
                   textarea $ {}
                     :style $ merge style/textarea $ {} (:min-width 720) (:min-height 400) (:font-family ui/font-code) (:font-size 12) (:line-height |16px)
@@ -319,11 +297,12 @@
                     :value $ :content state
                     :on-input $ fn (e d!)
                       fn-type $ Fn respo.schema/RespoEvent
-                        Fn app.schema/Op $ -> Unit
+                        Fn app.schema/Op (-> Unit) (:features :io :state)
                         -> Unit
-                      d! $ app.schema/Op :states cursor $ {}
-                        :title $ :title state
-                        :content $ respo.core/event-value e
+                        :features :io :state
+                      .set! state-slot
+                        app.schema/SnippetDraft :title (:title state) :content $ respo.core/event-value e
+                        , d!
                 space-y 16
                 div
                   {} $ :style $ merge ui/row-parted
@@ -333,14 +312,15 @@
                     :inner-text |Submit
                     :on-click $ fn (e d!)
                       fn-type $ Fn respo.schema/RespoEvent
-                        Fn app.schema/Op $ -> Unit
+                        Fn app.schema/Op (-> Unit) (:features :io :state)
                         -> Unit
+                        :features :io :state
                       match snippet
                         (:some item)
                           d! $ app.schema/Op :snippet/update $ app.schema/Snippet :id (:id item) :title (:title state) :content (:content state) :edited-at (:edited-at item) :copied-times (:copied-times item)
                         (:none)
                           d! $ app.schema/Op :snippet/create $ app.schema/SnippetDraft :title (:title state) :content (:content state)
-                      d! $ app.schema/Op :states cursor $ {}
+                      .reset! state-slot d!
                       d! $ app.schema/Op :router/change $ app.schema/RouteRequest :name :home :data None :router None :title None
                   span $ {}
           :schema $ quote $ Fn respo.schema/States (Option app.schema/Snippet) (-> respo.schema/Component)
@@ -351,28 +331,15 @@
           respo.core :refer $ defcomp cursor-> <> div button span textarea input
           respo.comp.space :refer $ space-y
           app.style :as style
+          respo.hooks :refer $ use-state
     'app.comp.list $ %{} 'FileEntry
       :defs $ {}
-        'CardState $ %{} 'CodeEntry
-          :code $ quote $ defstruct CardState (:hint? Bool)
-          :schema $ quote StructDef
         'comp-card $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-card (states snippet)
             let
-                cursor $ match (get states :cursor)
-                  (:some v)
-                    decode-map-as v $ List app.schema/StateKey
-                  (:none) ([])
-                hint? $ match (get states :data)
-                  (:some raw-state)
-                    match raw-state
-                      (Map m)
-                        :hint? $ decode-map-as m $ quote app.comp.list/CardState
-                      _ false
-                  (:none) false
-                remove-plugin $ use-confirm-with (>> states :remove)
+                hint-toggle $ use-toggle (>> states :hint) false
+                remove-plugin $ use-confirm (>> states :remove)
                   {} $ :text "|Sure to remove?"
-                  fn (cursor state) (app.schema/Op :states cursor state)
               div
                 {} $ :style style-card
                 div
@@ -422,14 +389,12 @@
                       :features :io :state
                     copy-text! $ :content snippet
                     d! $ app.schema/Op :snippet/count-usage $ :id snippet
-                    d! $ app.schema/Op :states cursor $ {} (:hint? true)
+                    .turn-on! hint-toggle d!
                     js-ffi.browser/set-timeout!
-                      fn ()
-                        d! $ app.schema/Op :states cursor $ {} (:hint? false)
-                        , &unit
+                      fn () (.turn-off! hint-toggle d!) &unit
                       , 2000
                     , &unit
-                if hint?
+                if (.on? hint-toggle)
                   div
                     {} $ :style $ {} (:position :absolute) (:bottom 16) (:left 16)
                       :background-color $ hsl 0 0 0
@@ -438,7 +403,7 @@
                       :padding "|0 8px"
                     <> |Copied
                   span $ {}
-                .render remove-plugin
+                .ui remove-plugin
           :schema $ quote $ Fn respo.schema/States app.schema/Snippet (-> respo.schema/Component) (:features :io :state)
         'comp-list $ %{} 'CodeEntry
           :doc "|Render typed snippets; the Respo cursor tree keeps heterogeneous branch keys and values, while snippet fields remain concrete."
@@ -511,7 +476,8 @@
           feather.core :refer $ comp-icon comp-i
           |copy-to-clipboard :default copy
           app.js-ffi.text :refer $ lower-case
-          respo-alerts.core :refer $ use-confirm-with
+          respo.hooks :refer $ use-toggle
+          respo-alerts.core :refer $ use-confirm
     'app.comp.login $ %{} 'FileEntry
       :defs $ {}
         'LoginState $ %{} 'CodeEntry
@@ -520,17 +486,8 @@
         'comp-login $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-login (states)
             let
-                cursor $ match (get states :cursor)
-                  (:some v)
-                    decode-map-as v $ List app.schema/StateKey
-                  (:none) ([])
-                state $ match (get states :data)
-                  (:some raw-state)
-                    match raw-state
-                      (Map m)
-                        decode-map-as m $ quote app.comp.login/LoginState
-                      _ initial-state
-                  (:none) initial-state
+                state-slot $ use-state states LoginState initial-state
+                state $ .get state-slot
               div
                 {} $ :style $ style/merge-styles ui/flex ui/center
                 div ({})
@@ -542,11 +499,12 @@
                         :style ui/input
                         :on-input $ fn (e d!)
                           fn-type $ Fn respo.schema/RespoEvent
-                            Fn schema/Op $ -> Unit
+                            Fn schema/Op (-> Unit) (:features :io :state)
                             -> Unit
-                          d! $ app.schema/Op :states cursor $ {}
-                            :username $ respo.core/event-value e
-                            :password $ :password state
+                            :features :io :state
+                          .set! state-slot
+                            LoginState :username (respo.core/event-value e) :password $ :password state
+                            , d!
                     space-y 8
                     div ({})
                       input $ {} (:placeholder |Password)
@@ -554,11 +512,12 @@
                         :style ui/input
                         :on-input $ fn (e d!)
                           fn-type $ Fn respo.schema/RespoEvent
-                            Fn schema/Op $ -> Unit
+                            Fn schema/Op (-> Unit) (:features :io :state)
                             -> Unit
-                          d! $ app.schema/Op :states cursor $ {}
-                            :username $ :username state
-                            :password $ respo.core/event-value e
+                            :features :io :state
+                          .set! state-slot
+                            LoginState :username (:username state) :password $ respo.core/event-value e
+                            , d!
                   space-y 8
                   div
                     {} $ :style $ {} (:text-align :right)
@@ -599,10 +558,11 @@
           app.schema :as schema
           app.style :as style
           app.config :as config
+          respo.hooks :refer $ use-state
     'app.comp.navigation $ %{} 'FileEntry
       :defs $ {} $ 'comp-navigation
         %{} 'CodeEntry
-          :code $ quote $ defcomp comp-navigation (logged-in? count-members query parent-cursor)
+          :code $ quote $ defcomp comp-navigation (logged-in? count-members query-slot)
             div
               {} $ :style $ merge ui/row-center
                 {} (:height 48) (:justify-content :space-between) (:padding "|0 16px") (:font-size 16)
@@ -630,14 +590,14 @@
                 space-x 24
                 input $ {}
                   :style $ merge ui/input $ {} (:width 320)
-                  :value query
+                  :value $ .get query-slot
                   :placeholder |Filter...
                   :on-input $ fn (e d!)
                     fn-type $ Fn respo.schema/RespoEvent
-                      Fn app.schema/Op $ -> Unit
+                      Fn app.schema/Op (-> Unit) (:features :io :state)
                       -> Unit
-                    d! $ app.schema/Op :states parent-cursor $ {}
-                      :query $ respo.core/event-value e
+                      :features :io :state
+                    .set! query-slot (respo.core/event-value e) d!
               div
                 {}
                   :style $ {} $ :cursor |pointer
@@ -652,7 +612,7 @@
                   (:some n)
                     <> $ str n
                   (:none) (<> |)
-          :schema $ quote $ Fn Bool (Option Number) String (List app.schema/StateKey) (-> respo.schema/Component)
+          :schema $ quote $ Fn Bool (Option Number) (StateSlot String) (-> respo.schema/Component)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.navigation $ :require
           respo-ui.core :refer $ hsl
@@ -662,6 +622,7 @@
           app.config :as config
           feather.core :refer $ comp-i
           app.style :as style
+          respo.hooks :refer $ StateSlot
     'app.comp.profile $ %{} 'FileEntry
       :defs $ {} $ 'comp-profile
         %{} 'CodeEntry
@@ -778,7 +739,7 @@
         'Op $ %{} 'CodeEntry
           :doc "|Client dispatch Op bound to the :dispatch-op type slot. Local variants stay in the browser; remote variants carry the same nominal payload types as ServerOp, and op-to-wire converts them to the legacy anonymous-enum map form before sending."
           :code $ quote $ defenum Op
-            :states (List app.schema/StateKey) (JsNullish app.schema/StateData)
+            :states (List respo.schema/CoordKey) respo.schema/StateValue
             :effect/connect
             :session/remove-message String
             :user/log-in app.schema/Credentials
@@ -1497,7 +1458,7 @@
             edn-diff/TwigEntry :key (edn-diff/TwigKey :tag k) :val v
           :schema $ quote $ Fn String edn-diff/TwigVal (-> edn-diff/TwigEntry)
       :ns $ %{} 'NsEntry $ :code
-        quote $ ns app.schema $ :require (recollect.edn-diff :as edn-diff) (wss.wire :as wss-wire)
+        quote $ ns app.schema $ :require (recollect.edn-diff :as edn-diff) (wss.wire :as wss-wire) (respo.schema :as respo.schema)
     'app.server $ %{} 'FileEntry
       :defs $ {}
         '*client-caches $ %{} 'CodeEntry
