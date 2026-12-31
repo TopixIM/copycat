@@ -198,8 +198,9 @@
                       {}
                       fn (info d!)
                         fn-type $ Fn (Map Tag respo-message.schema/MessageField)
-                          Fn schema/Op $ -> Unit
+                          Fn schema/Op (-> Unit) (:features :state :io)
                           -> Unit
+                          :features :state :io
                         d! $ app.schema/Op :session/remove-message $ match (get info :id)
                           (:some value) (decode-map-as value 'String)
                           (:none) (raise "|Missing message id")
@@ -229,17 +230,17 @@
                       -> Unit
                     d! $ app.schema/Op :effect/connect
                 <> "|No connection..." $ {} (:font-family ui/font-fancy) (:font-size 24)
-          :schema $ quote $ Fn (-> respo.schema/Component)
+          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
         'comp-status-color $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-status-color (color)
             div $ {} $ :style
               let
                   size 24
                 {} (:width size) (:height size) (:position :absolute) (:bottom 60) (:left 8) (:background-color color) (:border-radius |50%) (:opacity 0.6) (:pointer-events :none)
-          :schema $ quote $ Fn String (-> respo.schema/Component)
+          :schema $ quote $ Fn String (-> respo.schema/Component) (:features :io :state)
         'comp-unknown $ %{} 'CodeEntry
           :code $ quote $ defcomp comp-unknown (text) (<> text)
-          :schema $ quote $ Fn String (-> respo.schema/Component)
+          :schema $ quote $ Fn String (-> respo.schema/Component) (:features :io :state)
         'style-body $ %{} 'CodeEntry
           :code $ quote $ def style-body
             {} $ :padding "|8px 16px"
@@ -323,7 +324,7 @@
                       .reset! state-slot d!
                       d! $ app.schema/Op :router/change $ app.schema/RouteRequest :name :home :data None :router None :title None
                   span $ {}
-          :schema $ quote $ Fn respo.schema/States (Option app.schema/Snippet) (-> respo.schema/Component)
+          :schema $ quote $ Fn respo.schema/States (Option app.schema/Snippet) (-> respo.schema/Component) (:features :io :state)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.editor $ :require
           hsl.core :refer $ hsl
@@ -434,7 +435,7 @@
                 :padding 16
                 :font-size 20
               <> "|No snippets"
-          :schema $ quote $ Fn (-> respo.schema/Component)
+          :schema $ quote $ Fn (-> respo.schema/Component) (:features :io :state)
         'copy-text! $ %{} 'CodeEntry
           :code $ quote $ defn copy-text! (text)
             let
@@ -528,7 +529,7 @@
                     span $ {} (:inner-text "|Log in")
                       :style $ merge style/link
                       :on-click $ on-submit (:username state) (:password state) false
-          :schema $ quote $ Fn respo.schema/States (-> respo.schema/Component)
+          :schema $ quote $ Fn respo.schema/States (-> respo.schema/Component) (:features :io :state)
         'initial-state $ %{} 'CodeEntry
           :code $ quote $ def initial-state (LoginState :username | :password |)
           :schema $ quote LoginState
@@ -612,7 +613,7 @@
                   (:some n)
                     <> $ str n
                   (:none) (<> |)
-          :schema $ quote $ Fn Bool (Option Number) (StateSlot String) (-> respo.schema/Component)
+          :schema $ quote $ Fn Bool (Option Number) (StateSlot String) (-> respo.schema/Component) (:features :io :state)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.navigation $ :require
           respo-ui.core :refer $ hsl
@@ -675,7 +676,7 @@
                       dispatch! $ schema/Op :user/log-out
                       js-ffi.browser/storage-remove! $ :storage-key config/site
                   <> "|Log out"
-          :schema $ quote $ Fn schema/UserView (Map Number String) (-> respo.schema/Component)
+          :schema $ quote $ Fn schema/UserView (Map Number String) (-> respo.schema/Component) (:features :io :state)
       :ns $ %{} 'NsEntry $ :code
         quote $ ns app.comp.profile $ :require
           respo-ui.core :refer $ hsl
